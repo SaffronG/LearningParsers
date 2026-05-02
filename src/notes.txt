@@ -1,0 +1,117 @@
+// <expression> ::= <term> | <expression> <operation> <term>
+// <term> ::= <numeral>
+// <operation> ::= "+" | "-" | "*" | "/" | "^" | "log" | "ln" | "%"
+// <numeral> ::= "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[repr(usize)]
+enum Precedence {
+    Assign = 26,
+    Paren = 25,
+    Exponent = 22,
+    MultDiv = 21,
+    AddSub = 20,
+    Append = 19,
+    Logic = 18,
+    Null = 0,
+}
+
+#[derive(Clone, Copy)]
+enum Func {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Paren,
+}
+
+struct ExpressionTree {
+    expression: Vec<String>,
+}
+
+impl ExpressionTree {
+    fn new(exp: String) -> Self {
+        Self {
+            expression: exp
+                .split_whitespace()
+                .map(|s| s.to_string())
+                .collect::<Vec<String>>(),
+        }
+    }
+
+    fn apply_op(a: i32, b: i32, op: Func) -> i32 {
+        match op {
+            Func::Add => a + b,
+            Func::Sub => a - b,
+            Func::Mul => a * b,
+            Func::Div => a / b,
+            Func::Paren => 0,
+        }
+    }
+
+    fn precedence(op: &Func) -> usize {
+        match op {
+            Func::Add | Func::Sub => Precedence::AddSub as usize,
+            Func::Mul | Func::Div => Precedence::MultDiv as usize,
+            Func::Paren => Precedence::Paren as usize,
+        }
+    }
+
+    fn evaluate(&self) -> i32 {
+        let mut num_stack: Vec<i32> = Vec::new();
+        let mut op_stack: Vec<Func> = Vec::new();
+
+        for tok in &self.expression {
+            if let Ok(num) = tok.parse::<i32>() {
+                num_stack.push(num);
+            } else {
+                match tok.as_str() {
+                    "(" => op_stack.push(Func::Paren),
+                    ")" => {
+                        while let Some(op) = op_stack.pop() {
+                            if matches!(op, Func::Paren) {
+                                break;
+                            }
+                            let b = num_stack.pop().unwrap();
+                            let a = num_stack.pop().unwrap();
+                            num_stack.push(Self::apply_op(a, b, op));
+                        }
+                    }
+                    "+" | "-" | "*" | "/" => {
+                        let new_op = match tok.as_str() {
+                            "+" => Func::Add,
+                            "-" => Func::Sub,
+                            "*" => Func::Mul,
+                            "/" => Func::Div,
+                            _ => unreachable!(),
+                        };
+
+                        while let Some(top_op) = op_stack.last() {
+                            match top_op {
+                                Func::Paren => break,
+                                _ if Self::precedence(top_op) >= Self::precedence(&new_op) => {
+                                    let op = op_stack.pop().unwrap();
+                                    let b = num_stack.pop().unwrap();
+                                    let a = num_stack.pop().unwrap();
+                                    num_stack.push(Self::apply_op(a, b, op));
+                                }
+                                _ => break,
+                            }
+                        }
+
+                        op_stack.push(new_op);
+                    }
+                    _ => panic!("Unexpected token: {}", tok),
+                }
+            }
+        }
+
+        while let Some(op) = op_stack.pop() {
+            let b = num_stack.pop().unwrap();
+            let a = num_stack.pop().unwrap();
+            num_stack.push(Self::apply_op(a, b, op));
+        }
+
+        num_stack.pop().unwrap()
+    }
+}
